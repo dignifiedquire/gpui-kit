@@ -1821,7 +1821,8 @@ fn side_of(bounds: Bounds<Pixels>, parent: Bounds<Pixels>) -> Side {
 
 /// An item's icon at the size it was given, or the menu's small one.
 fn item_icon(icon: Icon) -> Icon {
-    if icon.has_size() { icon } else { icon.xsmall() }
+    // The icon takes the label's text size, as the symbols in macOS menus do.
+    if icon.has_size() { icon } else { icon.small() }
 }
 
 #[cfg(test)]
@@ -1837,7 +1838,7 @@ mod tests {
         assert!(item_icon(styled.clone()).same_layout(&styled));
 
         let unsized_icon = Icon::new(IconName::Search);
-        assert!(item_icon(unsized_icon).same_layout(&Icon::new(IconName::Search).xsmall()));
+        assert!(item_icon(unsized_icon).same_layout(&Icon::new(IconName::Search).small()));
     }
 
     #[gpui::test]
