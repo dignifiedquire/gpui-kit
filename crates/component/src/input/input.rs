@@ -207,6 +207,23 @@ pub fn spelling_context_menu(
         .separator()
 }
 
+/// The characters of the looked-up text that Look Up's label shows at most.
+#[cfg(any(target_os = "macos", test))]
+const LOOK_UP_LABEL_CHARS: usize = 24;
+
+/// The looked-up text as Look Up's label quotes it: on one line, and cut short
+/// with an ellipsis, as macOS's text views do.
+#[cfg(any(target_os = "macos", test))]
+fn look_up_label(text: &str) -> String {
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if words.chars().count() <= LOOK_UP_LABEL_CHARS {
+        return words;
+    }
+    let mut label: String = words.chars().take(LOOK_UP_LABEL_CHARS).collect();
+    label.push('…');
+    label
+}
+
 /// Returns `(background, foreground)` colors for input-like components.
 pub(crate) fn input_style(disabled: bool, cx: &App) -> (Hsla, Hsla) {
     if disabled {
@@ -766,6 +783,8 @@ impl RenderOnce for Input {
         state.set_text_align(text_align, cx);
         let custom = self.context_menu_builder.clone();
         let misspelling = state.context_menu_misspelling();
+        #[cfg(target_os = "macos")]
+        let look_up = state.context_menu_look_up();
         state.on_context_menu(
             Rc::new(move |_, capabilities, position, window, cx| {
                 let menu = match custom.as_ref() {
@@ -773,6 +792,17 @@ impl RenderOnce for Input {
                     None => {
                         let misspelling = misspelling(cx);
                         let menu = spelling_context_menu(NativeMenu::new(), misspelling.as_ref());
+                        // A macOS text view offers Look Up before the edit items.
+                        #[cfg(target_os = "macos")]
+                        let menu = match look_up(cx) {
+                            Some(text) => menu
+                                .menu(
+                                    t!("Input.Look Up", text = look_up_label(&text)),
+                                    Box::new(gpui_base::input::LookUp),
+                                )
+                                .separator(),
+                            None => menu,
+                        };
                         default_context_menu(menu, capabilities)
                     }
                 };
@@ -1032,6 +1062,16 @@ mod tests {
     use super::*;
     use crate::ElementExt as _;
     use crate::input::AnyInputState;
+
+    #[test]
+    fn look_up_label_quotes_the_text_on_one_line_and_cuts_it_short() {
+        assert_eq!(look_up_label("delta"), "delta");
+        assert_eq!(look_up_label("chat\n  app"), "chat app");
+        assert_eq!(
+            look_up_label("the quick brown fox jumps over the lazy dog"),
+            "the quick brown fox jump…"
+        );
+    }
 
     #[test]
     fn content_types_map_to_accessibility_roles() {
