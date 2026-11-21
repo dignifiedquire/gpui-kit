@@ -70,6 +70,8 @@ pub(crate) struct ActiveDialog {
     /// Set until the first frame that shows the dialog has been drawn, when
     /// focus moves from the dialog container to its first tab stop.
     initial_focus_pending: Rc<Cell<bool>>,
+    /// Where the dialog's surface was last laid out.
+    surface_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// Retained after closing until its exit transition finishes.
     pub(crate) closing: bool,
 }
@@ -97,8 +99,14 @@ impl ActiveDialog {
             builder: Rc::new(builder),
             exit_enabled: Rc::new(Cell::new(false)),
             initial_focus_pending: Rc::new(Cell::new(true)),
+            surface_bounds: Rc::new(Cell::new(None)),
             closing: false,
         }
+    }
+
+    /// Returns where the dialog's surface was last laid out.
+    pub(crate) fn surface_bounds(&self) -> Option<Bounds<Pixels>> {
+        self.surface_bounds.get()
     }
 
     #[cfg(test)]
@@ -327,6 +335,7 @@ impl WindowState {
                 stack_depth += 1;
             }
             dialog.id = active_dialog.id;
+            dialog.surface_bounds = Some(active_dialog.surface_bounds.clone());
 
             // Refreshed every frame so closing decides in one step whether an
             // exit transition has to play at all.
