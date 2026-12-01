@@ -1464,6 +1464,79 @@ pub(crate) mod tests {
     }
 
     #[gpui::test]
+    fn closing_a_lower_dialog_holding_the_focus_hands_it_to_the_top_one(cx: &mut TestAppContext) {
+        for is_reduced in [true, false] {
+            let cx = window(cx, size(px(1000.), px(800.)));
+            cx.update(|_, cx| cx.set_reduce_motion(is_reduced));
+            let inner = cx.update(|_, cx| cx.focus_handle());
+            let tracked = inner.clone();
+            let first = open(cx, move |dialog, _, _| {
+                dialog
+                    .title("First")
+                    .child(div().track_focus(&tracked).child("inner"))
+            });
+            cx.background_executor.advance_clock(*ANIMATION_DURATION);
+            frame(cx);
+            open(cx, |dialog, _, _| dialog.title("Second").child("body"));
+            cx.update(|window, cx| inner.focus(window, cx));
+            frame(cx);
+            cx.update(|window, cx| window.close_dialog_with(first, cx));
+            frame(cx);
+            cx.update(|window, cx| {
+                let state = WindowState::read(window, cx);
+                let top = state.active_dialogs.iter().rfind(|dialog| !dialog.closing);
+                let is_focused = top.is_some_and(|top| top.focus_handle().is_focused(window));
+                assert!(is_focused, "reduced motion: {is_reduced}");
+            });
+        }
+    }
+
+    #[gpui::test]
+    fn deferred_focus_restore_into_a_dialog_closed_meanwhile_moves_to_where_it_took_the_focus(
+        cx: &mut TestAppContext,
+    ) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        let (outer, inner) = cx.update(|_, cx| (cx.focus_handle(), cx.focus_handle()));
+        let tracked = outer.clone();
+        open(cx, move |dialog, _, _| {
+            dialog
+                .title("Zero")
+                .child(div().track_focus(&tracked).child("outer"))
+        });
+        cx.update(|window, cx| outer.focus(window, cx));
+        frame(cx);
+        let tracked = inner.clone();
+        let first = open(cx, move |dialog, _, _| {
+            dialog
+                .title("First")
+                .child(div().track_focus(&tracked).child("inner"))
+        });
+        cx.update(|window, cx| inner.focus(window, cx));
+        frame(cx);
+        open(cx, |dialog, _, _| dialog.title("Second").child("body"));
+        cx.update(|window, cx| {
+            WindowState::update(window, cx, |root, window, cx| {
+                root.defer_close_dialog(window, cx);
+            });
+        });
+        frame(cx);
+        cx.update(|window, cx| window.close_dialog_with(first, cx));
+        frame(cx);
+        open(cx, |dialog, _, _| dialog.title("Third").child("body"));
+        cx.background_executor
+            .advance_clock(*ANIMATION_DURATION + Duration::from_millis(1));
+        frame(cx);
+        cx.update(|window, cx| {
+            let state = WindowState::read(window, cx);
+            let top = state.active_dialogs.last();
+            assert!(top.is_some_and(|top| top.focus_handle().is_focused(window)));
+        });
+        cx.update(|window, cx| window.close_dialog(cx));
+        frame(cx);
+        cx.update(|window, _| assert!(outer.is_focused(window)));
+    }
+
+    #[gpui::test]
     fn closing_a_dialog_below_hands_its_focus_record_to_the_one_above(cx: &mut TestAppContext) {
         let cx = window(cx, size(px(1000.), px(800.)));
         let (outer, inner) = cx.update(|_, cx| (cx.focus_handle(), cx.focus_handle()));

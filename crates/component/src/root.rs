@@ -38,6 +38,8 @@ pub(crate) struct WindowState {
     touch_selection_overlay: Entity<WindowTouchSelectionOverlay>,
     sheet_size: Option<DefiniteLength>,
     pending_focus_restore: Option<WeakFocusHandle>,
+    /// Counts the deferred focus restores, so that only the latest one acts.
+    focus_restores: usize,
     /// Source of stable dialog identities, including their rendered subtrees.
     /// It starts at 1, so the 0 of a dialog built outside the layer matches no
     /// open dialog.
@@ -118,6 +120,7 @@ impl WindowState {
             touch_selection_overlay: cx.new(|cx| WindowTouchSelectionOverlay::new(window, cx)),
             sheet_size: None,
             pending_focus_restore: None,
+            focus_restores: 0,
             next_dialog_id: 1,
         }
     }
@@ -462,24 +465,43 @@ impl WindowState {
         let Some(closed) = closed.last_mut() else {
             return;
         };
-        // Focus records pointing into this dialog move to where this dialog
-        // took the focus from.
         for dialog in above {
-            let took_focus_from_closed = dialog
-                .previous_focused_handle
-                .as_ref()
-                .and_then(WeakFocusHandle::upgrade)
-                .is_some_and(|handle| closed.focus_handle.contains(&handle, window));
-            if took_focus_from_closed {
-                dialog.previous_focused_handle = closed.previous_focused_handle.clone();
-            }
+            Self::retarget_focus_record(&mut dialog.previous_focused_handle, closed, window);
         }
+        Self::retarget_focus_record(&mut self.pending_focus_restore, closed, window);
+        let had_focus = closed.focus_handle.contains_focused(window, cx);
         if closed.exit_enabled.get() {
             Self::begin_dialog_exit(closed, window, cx);
         } else {
             self.active_dialogs.remove(ix);
         }
+        if had_focus {
+            let top = self
+                .active_dialogs
+                .iter()
+                .rfind(|dialog| !dialog.closing)
+                .map(|dialog| dialog.focus_handle.clone());
+            if let Some(top) = top {
+                window.focus(&top, cx);
+            }
+        }
         cx.notify();
+    }
+
+    /// Moves a focus `record` pointing into `closed` to where `closed` took the
+    /// focus from.
+    fn retarget_focus_record(
+        record: &mut Option<WeakFocusHandle>,
+        closed: &ActiveDialog,
+        window: &Window,
+    ) {
+        let points_into_closed = record
+            .as_ref()
+            .and_then(WeakFocusHandle::upgrade)
+            .is_some_and(|handle| closed.focus_handle.contains(&handle, window));
+        if points_into_closed {
+            *record = closed.previous_focused_handle.clone();
+        }
     }
 
     /// Closes the newest dialog that is not already closing.
@@ -498,6 +520,11 @@ impl WindowState {
             .previous_focused_handle
             .clone()
             .and_then(|handle| handle.upgrade());
+        Self::retarget_focus_record(
+            &mut self.pending_focus_restore,
+            &self.active_dialogs[ix],
+            window,
+        );
 
         if self.active_dialogs[ix].exit_enabled.get() {
             Self::begin_dialog_exit(&mut self.active_dialogs[ix], window, cx);
@@ -543,20 +570,31 @@ impl WindowState {
 
             // Save for new dialogs opened during animation to maintain focus chain
             self.pending_focus_restore = Some(handle.downgrade());
+            self.focus_restores += 1;
+            let restore = self.focus_restores;
 
             cx.spawn_in(window, async move |this, cx| {
                 cx.background_executor().timer(*ANIMATION_DURATION).await;
                 let _ = this.update_in(cx, |this, window, cx| {
+                    if this.focus_restores != restore {
+                        return;
+                    }
                     let current_open_dialogs = this
                         .active_dialogs
                         .iter()
                         .filter(|dialog| !dialog.closing)
                         .count();
+                    // A dialog closed meanwhile moved the target out of itself.
+                    let target = this
+                        .pending_focus_restore
+                        .take()
+                        .and_then(|handle| handle.upgrade());
                     // Only restore focus if no new dialogs were opened during animation
-                    if current_open_dialogs == open_dialogs {
-                        window.focus(&handle, cx);
+                    if current_open_dialogs == open_dialogs
+                        && let Some(target) = target
+                    {
+                        window.focus(&target, cx);
                     }
-                    this.pending_focus_restore = None;
                 });
             })
             .detach();
