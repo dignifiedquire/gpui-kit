@@ -1454,6 +1454,16 @@ pub(crate) mod tests {
     }
 
     #[gpui::test]
+    fn a_dialog_built_outside_the_layer_closes_no_open_dialog(cx: &mut TestAppContext) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        let outside = cx.update(|_, cx| Dialog::new(cx).dialog_id());
+        let id = open(cx, |dialog, _, _| dialog.title("Open").child("body"));
+        cx.update(|window, cx| window.close_dialog_with(outside, cx));
+        frame(cx);
+        cx.update(|window, cx| assert_eq!(window.dialog_status(id, cx), DialogStatus::Open));
+    }
+
+    #[gpui::test]
     fn closing_a_dialog_below_hands_its_focus_record_to_the_one_above(cx: &mut TestAppContext) {
         let cx = window(cx, size(px(1000.), px(800.)));
         let (outer, inner) = cx.update(|_, cx| (cx.focus_handle(), cx.focus_handle()));
