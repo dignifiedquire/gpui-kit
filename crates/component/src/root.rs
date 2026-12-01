@@ -1,6 +1,6 @@
 use crate::{
     ActiveTheme, ElementExt, Placement,
-    dialog::{ANIMATION_DURATION, Dialog, DialogId, DialogMotion},
+    dialog::{ANIMATION_DURATION, Dialog, DialogId, DialogMotion, DialogStatus},
     input::AnyInputState,
     native_menu::FallbackMenuOverlay,
     notification::{Notification, NotificationList},
@@ -310,6 +310,8 @@ impl WindowState {
 
         for (index, active_dialog) in active_dialogs.iter().enumerate() {
             let mut dialog = Dialog::new(cx);
+            // The builder may read the id, so it is set first.
+            dialog.id = active_dialog.id;
 
             dialog = (active_dialog.builder)(dialog, window, cx);
 
@@ -509,6 +511,15 @@ impl WindowState {
         gpui_base::TextSelection::clear(window, cx);
         cx.notify();
         DialogId(id)
+    }
+
+    /// Returns whether the dialog `id` is open, closing or gone.
+    pub(crate) fn dialog_status(&self, id: DialogId) -> DialogStatus {
+        match self.active_dialogs.iter().find(|dialog| dialog.id == id.0) {
+            Some(dialog) if dialog.closing => DialogStatus::Closing,
+            Some(_) => DialogStatus::Open,
+            None => DialogStatus::Closed,
+        }
     }
 
     /// Closes the newest dialog that is not already closing.

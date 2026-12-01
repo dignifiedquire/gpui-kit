@@ -1,7 +1,7 @@
 use crate::root::WindowState;
 use crate::{
     Placement,
-    dialog::{AlertDialog, Dialog, DialogId},
+    dialog::{AlertDialog, Dialog, DialogId, DialogStatus},
     input::AnyInputState,
     notification::Notification,
     sheet::Sheet,
@@ -113,6 +113,10 @@ pub trait WindowExt: Sized {
     /// A dialog that is playing its exit transition is not counted.
     fn active_dialog_count(&mut self, cx: &mut App) -> usize;
 
+    /// Returns whether the Dialog `id` is open, plays its exit transition, or
+    /// is gone.
+    fn dialog_status(&mut self, id: DialogId, cx: &mut App) -> DialogStatus;
+
     /// Closes the last active Dialog.
     fn close_dialog(&mut self, cx: &mut App);
 
@@ -217,6 +221,11 @@ impl WindowExt for Window {
             .iter()
             .filter(|dialog| !dialog.closing)
             .count()
+    }
+
+    #[inline]
+    fn dialog_status(&mut self, id: DialogId, cx: &mut App) -> DialogStatus {
+        WindowState::read(self, cx).dialog_status(id)
     }
 
     #[inline]

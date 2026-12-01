@@ -25,3 +25,14 @@ pub use title::DialogTitle;
 /// even when other dialogs have been opened above it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DialogId(pub(crate) usize);
+
+/// Where a dialog is in its life.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DialogStatus {
+    /// The dialog shows and takes input.
+    Open,
+    /// The dialog plays its exit transition and takes no input.
+    Closing,
+    /// The dialog left the window, or never opened in it.
+    Closed,
+}
