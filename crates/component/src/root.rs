@@ -1,6 +1,6 @@
 use crate::{
     ActiveTheme, ElementExt, Placement,
-    dialog::{ANIMATION_DURATION, Dialog, DialogMotion},
+    dialog::{ANIMATION_DURATION, Dialog, DialogId, DialogMotion, DialogStatus},
     input::AnyInputState,
     native_menu::FallbackMenuOverlay,
     notification::{Notification, NotificationList},
@@ -258,6 +258,8 @@ impl WindowState {
 
         for (index, active_dialog) in active_dialogs.iter().enumerate() {
             let mut dialog = Dialog::new(cx);
+            // The builder may read the id, so it is set first.
+            dialog.id = active_dialog.id;
 
             dialog = (active_dialog.builder)(dialog, window, cx);
 
@@ -394,7 +396,8 @@ impl WindowState {
         build: F,
         window: &mut Window,
         cx: &mut Context<'_, WindowState>,
-    ) where
+    ) -> DialogId
+    where
         F: Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static,
     {
         let mut previous_focused_handle = window.focused(cx).map(|h| h.downgrade());
@@ -421,6 +424,59 @@ impl WindowState {
         // Opening a modal confines selection to it; drop any background
         // selection so it cannot linger (or be copied) under the modal.
         gpui_base::TextSelection::clear(window, cx);
+        cx.notify();
+        DialogId(id)
+    }
+
+    /// Returns whether the dialog `id` is open, closing or gone.
+    pub(crate) fn dialog_status(&self, id: DialogId) -> DialogStatus {
+        match self.active_dialogs.iter().find(|dialog| dialog.id == id.0) {
+            Some(dialog) if dialog.closing => DialogStatus::Closing,
+            Some(_) => DialogStatus::Open,
+            None => DialogStatus::Closed,
+        }
+    }
+
+    /// Closes the dialog `id` as [`WindowState::close_dialog`] closes the top
+    /// one. The dialogs above it stay open and keep the focus.
+    pub fn close_dialog_with(
+        &mut self,
+        id: DialogId,
+        window: &mut Window,
+        cx: &mut Context<'_, WindowState>,
+    ) {
+        let Some(ix) = self
+            .active_dialogs
+            .iter()
+            .position(|dialog| dialog.id == id.0 && !dialog.closing)
+        else {
+            return;
+        };
+        let (closed, above) = self.active_dialogs.split_at_mut(ix + 1);
+        if above.iter().all(|dialog| dialog.closing) {
+            self.close_dialog(window, cx);
+            return;
+        }
+        let Some(closed) = closed.last_mut() else {
+            return;
+        };
+        // Focus records pointing into this dialog move to where this dialog
+        // took the focus from.
+        for dialog in above {
+            let took_focus_from_closed = dialog
+                .previous_focused_handle
+                .as_ref()
+                .and_then(WeakFocusHandle::upgrade)
+                .is_some_and(|handle| closed.focus_handle.contains(&handle, window));
+            if took_focus_from_closed {
+                dialog.previous_focused_handle = closed.previous_focused_handle.clone();
+            }
+        }
+        if closed.exit_enabled.get() {
+            Self::begin_dialog_exit(closed, window, cx);
+        } else {
+            self.active_dialogs.remove(ix);
+        }
         cx.notify();
     }
 

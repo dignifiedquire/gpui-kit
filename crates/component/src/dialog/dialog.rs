@@ -319,6 +319,24 @@ pub(crate) struct DialogMotion {
     pub(crate) closing: bool,
 }
 
+/// The identity of a dialog in its window, from its opening until it unmounts.
+///
+/// A window never gives the same id to two dialogs, so a stale id closes
+/// nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DialogId(pub(crate) usize);
+
+/// Where a dialog is in its life.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DialogStatus {
+    /// The dialog shows and takes input.
+    Open,
+    /// The dialog plays its exit transition and takes no input.
+    Closing,
+    /// The dialog left the window, or never opened in it.
+    Closed,
+}
+
 /// A modal to display content in a dialog box.
 #[derive(IntoElement)]
 pub struct Dialog {
@@ -392,6 +410,13 @@ impl Dialog {
             motion: None,
             id: 0,
         }
+    }
+
+    /// Returns the id [`WindowExt::open_dialog`](crate::WindowExt::open_dialog)
+    /// returned for this dialog, so that its builder can hand it to whatever
+    /// closes the dialog later.
+    pub fn dialog_id(&self) -> DialogId {
+        DialogId(self.id)
     }
 
     /// Sets the trigger element for the dialog.
@@ -1056,12 +1081,13 @@ pub(crate) mod tests {
     fn open(
         cx: &mut VisualTestContext,
         build: impl Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static,
-    ) {
-        cx.update(|window, cx| window.open_dialog(cx, build));
+    ) -> DialogId {
+        let id = cx.update(|window, cx| window.open_dialog(cx, build));
         cx.run_until_parked();
         // Mount the layer and paint the current animation sample.
         cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.update(|window, cx| window.draw(cx).clear(cx));
+        id
     }
 
     /// Draws one frame, so an exit transition samples the clock at its
@@ -1353,6 +1379,106 @@ pub(crate) mod tests {
         cx.update(|window, cx| window.close_dialog(cx));
         frame(cx);
         cx.update(|window, cx| assert_eq!(window.active_dialog_count(cx), 1));
+    }
+
+    #[gpui::test]
+    fn a_dialog_builder_reads_the_id_open_dialog_returns(cx: &mut TestAppContext) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        let built = Rc::new(Cell::new(None));
+        let seen = built.clone();
+        let first = open(cx, |dialog, _, _| dialog.title("First").child("body"));
+        let second = open(cx, move |dialog, _, _| {
+            seen.set(Some(dialog.dialog_id()));
+            dialog.title("Second").child("body")
+        });
+        assert_ne!(first, second);
+        assert_eq!(built.get(), Some(second));
+    }
+
+    #[gpui::test]
+    fn close_dialog_with_closes_a_dialog_below_and_the_top_one_keeps_the_focus(
+        cx: &mut TestAppContext,
+    ) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        let first = open(cx, |dialog, _, _| dialog.title("First").child("body"));
+        let second = open(cx, |dialog, _, _| dialog.title("Second").child("body"));
+        cx.update(|window, cx| window.close_dialog_with(first, cx));
+        frame(cx);
+        cx.update(|window, cx| {
+            assert_eq!(window.dialog_status(first, cx), DialogStatus::Closed);
+            assert_eq!(window.dialog_status(second, cx), DialogStatus::Open);
+            let state = WindowState::read(window, cx);
+            assert_eq!(state.active_dialogs.len(), 1);
+            assert!(state.active_dialogs[0].focus_handle().is_focused(window));
+        });
+    }
+
+    #[gpui::test]
+    fn dialog_status_follows_a_dialog_through_its_exit(cx: &mut TestAppContext) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        cx.update(|_, cx| cx.set_reduce_motion(false));
+        let id = open(cx, |dialog, _, _| dialog.title("Leaving").child("body"));
+        cx.background_executor.advance_clock(*ANIMATION_DURATION);
+        frame(cx);
+        cx.update(|window, cx| assert_eq!(window.dialog_status(id, cx), DialogStatus::Open));
+        cx.update(|window, cx| window.close_dialog_with(id, cx));
+        frame(cx);
+        cx.update(|window, cx| {
+            assert_eq!(window.dialog_status(id, cx), DialogStatus::Closing);
+        });
+        cx.background_executor
+            .advance_clock(*ANIMATION_DURATION + Duration::from_millis(1));
+        frame(cx);
+        cx.update(|window, cx| assert_eq!(window.dialog_status(id, cx), DialogStatus::Closed));
+    }
+
+    #[gpui::test]
+    fn close_dialog_with_a_closing_or_closed_id_leaves_the_front_dialog(cx: &mut TestAppContext) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        cx.update(|_, cx| cx.set_reduce_motion(false));
+        let first = open(cx, |dialog, _, _| dialog.title("First").child("body"));
+        cx.background_executor.advance_clock(*ANIMATION_DURATION);
+        frame(cx);
+        cx.update(|window, cx| window.close_dialog_with(first, cx));
+        frame(cx);
+        let second = open(cx, |dialog, _, _| dialog.title("Second").child("body"));
+        cx.update(|window, cx| window.close_dialog_with(first, cx));
+        frame(cx);
+        cx.update(|window, cx| assert_eq!(window.dialog_status(second, cx), DialogStatus::Open));
+        cx.background_executor
+            .advance_clock(*ANIMATION_DURATION + Duration::from_millis(1));
+        frame(cx);
+        cx.update(|window, cx| window.close_dialog_with(first, cx));
+        frame(cx);
+        cx.update(|window, cx| assert_eq!(window.dialog_status(second, cx), DialogStatus::Open));
+    }
+
+    #[gpui::test]
+    fn closing_a_dialog_below_hands_its_focus_record_to_the_one_above(cx: &mut TestAppContext) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        let (outer, inner) = cx.update(|_, cx| (cx.focus_handle(), cx.focus_handle()));
+        let tracked = outer.clone();
+        open(cx, move |dialog, _, _| {
+            dialog
+                .title("Zero")
+                .child(div().track_focus(&tracked).child("outer"))
+        });
+        cx.update(|window, cx| outer.focus(window, cx));
+        frame(cx);
+        let tracked = inner.clone();
+        let first = open(cx, move |dialog, _, _| {
+            dialog
+                .title("First")
+                .child(div().track_focus(&tracked).child("inner"))
+        });
+        cx.update(|window, cx| inner.focus(window, cx));
+        frame(cx);
+        open(cx, |dialog, _, _| dialog.title("Second").child("body"));
+        cx.update(|window, cx| window.close_dialog_with(first, cx));
+        frame(cx);
+        cx.update(|window, cx| window.close_dialog(cx));
+        frame(cx);
+        cx.update(|window, _| assert!(outer.is_focused(window)));
     }
 
     /// A dialog opened while the previous one is leaving takes the place of a
