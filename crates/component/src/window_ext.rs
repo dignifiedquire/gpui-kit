@@ -121,7 +121,8 @@ pub trait WindowExt: Sized {
     fn close_dialog(&mut self, cx: &mut App);
 
     /// Closes the Dialog `id` returned by [`WindowExt::open_dialog`], even when other
-    /// dialogs are open above it. Focus stays where it is unless that dialog is the top one.
+    /// dialogs are open above it. Focus stays where it is unless that dialog is the top one
+    /// or holds the focus.
     /// Does nothing when it is already closed.
     fn close_dialog_by_id(&mut self, id: DialogId, cx: &mut App);
 
