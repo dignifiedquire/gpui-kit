@@ -39,6 +39,8 @@ pub(crate) struct WindowState {
     sheet_size: Option<DefiniteLength>,
     pending_focus_restore: Option<WeakFocusHandle>,
     /// Source of stable dialog identities, including their rendered subtrees.
+    /// It starts at 1, so the 0 of a dialog built outside the layer matches no
+    /// open dialog.
     next_dialog_id: usize,
     _focus_lost: Subscription,
 }
@@ -128,7 +130,7 @@ impl WindowState {
             touch_selection_overlay: cx.new(|cx| WindowTouchSelectionOverlay::new(window, cx)),
             sheet_size: None,
             pending_focus_restore: None,
-            next_dialog_id: 0,
+            next_dialog_id: 1,
             _focus_lost: cx.on_focus_lost(window, Self::restore_modal_focus),
         }
     }
