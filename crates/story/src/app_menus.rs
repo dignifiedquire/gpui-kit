@@ -49,86 +49,62 @@ fn update_app_menu(title: impl Into<SharedString>, app_menu_bar: Entity<AppMenuB
 
 fn build_menus(title: impl Into<SharedString>, cx: &App) -> Vec<Menu> {
     vec![
-        Menu {
-            name: title.into(),
-            items: vec![
-                MenuItem::action("About", About),
-                MenuItem::Separator,
-                MenuItem::action("Open...", Open),
-                MenuItem::Separator,
-                MenuItem::Submenu(Menu {
-                    name: "Appearance".into(),
-                    items: vec![
+        Menu::new(title).items(vec![
+            MenuItem::action("About", About),
+            MenuItem::Separator,
+            MenuItem::action("Open...", Open),
+            MenuItem::Separator,
+            MenuItem::Submenu(Menu::new("Appearance").items(vec![
                         MenuItem::action("Light", SwitchThemeMode(ThemeMode::Light))
                             .checked(!cx.theme().mode.is_dark()),
                         MenuItem::action("Dark", SwitchThemeMode(ThemeMode::Dark))
                             .checked(cx.theme().mode.is_dark()),
-                    ],
-                    disabled: false,
-                }),
-                language_menu(cx),
-                MenuItem::Separator,
-                MenuItem::action("Quit", Quit),
-            ],
-            disabled: false,
-        },
-        Menu {
-            name: "Edit".into(),
-            items: vec![
-                MenuItem::action("Undo", gpui_kit::component::input::Undo),
-                MenuItem::action("Redo", gpui_kit::component::input::Redo),
-                MenuItem::separator(),
-                MenuItem::action("Cut", gpui_kit::component::input::Cut),
-                MenuItem::action("Copy", gpui_kit::component::input::Copy),
-                MenuItem::action("Paste", gpui_kit::component::input::Paste),
-                MenuItem::separator(),
-                MenuItem::action("Delete", gpui_kit::component::input::Delete),
-                MenuItem::action(
-                    "Delete Previous Word",
-                    gpui_kit::component::input::DeleteToPreviousWordStart,
-                ),
-                MenuItem::action(
-                    "Delete Next Word",
-                    gpui_kit::component::input::DeleteToNextWordEnd,
-                ),
-                MenuItem::separator(),
-                MenuItem::action("Find", gpui_kit::component::input::Search),
-                MenuItem::separator(),
-                MenuItem::action("Select All", gpui_kit::component::input::SelectAll),
-            ],
-            disabled: false,
-        },
-        Menu {
-            name: "Go".into(),
-            items: vec![
-                MenuItem::action("Go to...", OpenCommandPalette),
-                MenuItem::action("Themes...", SelectTheme),
-            ],
-            disabled: false,
-        },
-        Menu {
-            name: "Help".into(),
-            items: vec![
-                MenuItem::action("Documentation", Open).disabled(true),
-                MenuItem::separator(),
-                MenuItem::action("Open Website", Open),
-            ],
-            disabled: false,
-        },
+                ])),
+            language_menu(cx),
+            MenuItem::Separator,
+            MenuItem::action("Quit", Quit),
+        ]),
+        Menu::new("Edit").items(vec![
+            MenuItem::action("Undo", gpui_kit::component::input::Undo),
+            MenuItem::action("Redo", gpui_kit::component::input::Redo),
+            MenuItem::separator(),
+            MenuItem::action("Cut", gpui_kit::component::input::Cut),
+            MenuItem::action("Copy", gpui_kit::component::input::Copy),
+            MenuItem::action("Paste", gpui_kit::component::input::Paste),
+            MenuItem::separator(),
+            MenuItem::action("Delete", gpui_kit::component::input::Delete),
+            MenuItem::action(
+                "Delete Previous Word",
+                gpui_kit::component::input::DeleteToPreviousWordStart,
+            ),
+            MenuItem::action(
+                "Delete Next Word",
+                gpui_kit::component::input::DeleteToNextWordEnd,
+            ),
+            MenuItem::separator(),
+            MenuItem::action("Find", gpui_kit::component::input::Search),
+            MenuItem::separator(),
+            MenuItem::action("Select All", gpui_kit::component::input::SelectAll),
+        ]),
+        Menu::new("Go").items(vec![
+            MenuItem::action("Go to...", OpenCommandPalette),
+            MenuItem::action("Themes...", SelectTheme),
+        ]),
+        Menu::new("Help").items(vec![
+            MenuItem::action("Documentation", Open).disabled(true),
+            MenuItem::separator(),
+            MenuItem::action("Open Website", Open),
+        ]),
     ]
 }
 
 fn language_menu(_: &App) -> MenuItem {
     let locale = rust_i18n::locale().to_string();
-    MenuItem::Submenu(Menu {
-        name: "Language".into(),
-        items: vec![
-            MenuItem::action("English", SelectLocale("en".into())).checked(locale == "en"),
-            MenuItem::action("简体中文", SelectLocale("zh-CN".into())).checked(locale == "zh-CN"),
-            MenuItem::action("Français", SelectLocale("fr".into())).checked(locale == "fr"),
-        ],
-        disabled: false,
-    })
+    MenuItem::Submenu(Menu::new("Language").items(vec![
+        MenuItem::action("English", SelectLocale("en".into())).checked(locale == "en"),
+        MenuItem::action("简体中文", SelectLocale("zh-CN".into())).checked(locale == "zh-CN"),
+        MenuItem::action("Français", SelectLocale("fr".into())).checked(locale == "fr"),
+    ]))
 }
 
 #[cfg(all(test, feature = "test-support"))]
