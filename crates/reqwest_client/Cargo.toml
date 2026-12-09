@@ -1,0 +1,20 @@
+[package]
+name = "reqwest_client"
+description = "A GPUI HTTP client on reqwest, for the story and the examples."
+license = "Apache-2.0"
+edition.workspace = true
+publish = false
+version = "0.13.0"
+
+[lib]
+doctest = false
+
+[dependencies]
+anyhow.workspace = true
+futures = "0.3"
+gpui_http_client.workspace = true
+reqwest.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true
