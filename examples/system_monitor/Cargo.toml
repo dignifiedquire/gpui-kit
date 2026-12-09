@@ -6,6 +6,8 @@ publish = false
 edition = "2024"
 
 [dependencies]
+# GPUI's own derives expand to `::gpui` paths.
+gpui.workspace = true
 gpui-kit.workspace = true
 sysinfo = "0.37"
 smol = "2"
@@ -27,3 +29,6 @@ workspace = true
 
 [features]
 gpui-fast = ["gpui-kit/gpui-fast"]
+
+[package.metadata.cargo-machete]
+ignored = ["gpui"]

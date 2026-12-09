@@ -2458,6 +2458,7 @@ name = "dialog_overlay"
 version = "0.13.0"
 dependencies = [
  "gpui-kit",
+ "gpui-pre",
 ]
 
 [[package]]
@@ -2925,6 +2926,7 @@ dependencies = [
  "anyhow",
  "gpui-component-story",
  "gpui-kit",
+ "gpui-pre",
  "rand 0.8.8",
  "serde",
  "serde_json",
@@ -3000,6 +3002,7 @@ name = "example-tig"
 version = "0.13.0"
 dependencies = [
  "gpui-kit",
+ "gpui-pre",
 ]
 
 [[package]]
@@ -3300,6 +3303,7 @@ version = "0.13.0"
 dependencies = [
  "gpui-fps",
  "gpui-kit",
+ "gpui-pre",
 ]
 
 [[package]]
@@ -4011,6 +4015,7 @@ dependencies = [
  "getrandom 0.2.17",
  "gpui-fps",
  "gpui-kit",
+ "gpui-pre",
  "gpui-pre-reqwest-client",
  "gpui-shell",
  "gtk",
@@ -4456,6 +4461,7 @@ name = "gpui-kit-recipes"
 version = "0.13.0"
 dependencies = [
  "gpui-kit",
+ "gpui-pre",
 ]
 
 [[package]]
@@ -9873,6 +9879,7 @@ version = "0.13.0"
 dependencies = [
  "cpal",
  "gpui-kit",
+ "gpui-pre",
  "libc",
 ]
 
@@ -10221,6 +10228,7 @@ dependencies = [
  "battery",
  "core-foundation 0.10.1",
  "gpui-kit",
+ "gpui-pre",
  "metal",
  "smol",
  "sysinfo 0.37.2",

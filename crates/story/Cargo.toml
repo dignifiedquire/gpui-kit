@@ -13,6 +13,8 @@ driver = ["gpui-kit/driver"]
 default = ["tree-sitter"]
 
 [dependencies]
+# GPUI's own derives expand to `::gpui` paths.
+gpui.workspace = true
 anyhow.workspace = true
 gpui-kit = { workspace = true, features = ["speech"] }
 gpui-fps = { workspace = true, default-features = true }
@@ -62,3 +64,6 @@ gpui-kit = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true
+
+[package.metadata.cargo-machete]
+ignored = ["gpui"]
